@@ -1,0 +1,33 @@
+# Environments & Secrets
+.env
+.env.local
+.venv/
+env/
+venv/
+ENV/
+
+# Output & Artifacts
+output/
+scratch/
+*.log
+
+# Node & Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+.eslintcache
+
+# Python Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.pytest_cache/
+
+# IDEs & OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

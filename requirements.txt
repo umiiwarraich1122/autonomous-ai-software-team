@@ -1,0 +1,7 @@
+crewai
+langchain-openai
+langchain-groq
+python-dotenv
+pydantic
+flask
+flask-cors
