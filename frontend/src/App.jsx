@@ -233,6 +233,8 @@ export default function App() {
     localStorage.setItem('app_theme', currentTheme);
   }, [currentTheme]);
 
+const API_BASE = import.meta.env.VITE_API_BASE_URL !== undefined ? import.meta.env.VITE_API_BASE_URL : '';
+
   useEffect(() => {
     fetchStatus();
     fetchRequirements();
@@ -240,7 +242,7 @@ export default function App() {
   }, []);
 
   const fetchStatus = () => {
-    fetch('http://localhost:5000/api/status')
+    fetch(`${API_BASE}/api/status`)
       .then(res => res.json())
       .then(data => {
         setServerOnline(data.status === 'online');
@@ -251,7 +253,7 @@ export default function App() {
   };
 
   const fetchRequirements = () => {
-    fetch('http://localhost:5000/api/requirements')
+    fetch(`${API_BASE}/api/requirements`)
       .then(res => res.json())
       .then(data => {
         if (data.project_title) setProjectTitle(data.project_title);
@@ -261,7 +263,7 @@ export default function App() {
   };
 
   const fetchFiles = () => {
-    fetch('http://localhost:5000/api/files')
+    fetch(`${API_BASE}/api/files`)
       .then(res => res.json())
       .then(data => {
         setGeneratedFiles(data.files || []);
@@ -292,7 +294,7 @@ export default function App() {
   const handleSaveRequirements = async () => {
     setIsSavingReq(true);
     try {
-      const res = await fetch('http://localhost:5000/api/requirements', {
+      const res = await fetch(`${API_BASE}/api/requirements`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: projectTitle, requirements: requirementsText })
@@ -334,7 +336,7 @@ export default function App() {
     }
 
     try {
-      const res = await fetch('http://localhost:5000/api/run_agent', {
+      const res = await fetch(`${API_BASE}/api/run_agent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ agent_id: stageId })
@@ -353,7 +355,7 @@ export default function App() {
       addLog(stageId, `Failure in agent execution: ${error.message}`, 'error', 'ERROR');
       setStageOutputs(prev => ({
         ...prev,
-        [stageId]: `❌ Execution Error: ${error.message}\nPlease ensure the backend server is running on port 5000.`
+        [stageId]: `❌ Execution Error: ${error.message}\nPlease check backend server status and logs.`
       }));
     } finally {
       setActiveTool(null);
@@ -378,7 +380,7 @@ export default function App() {
 
   const handleOpenFileViewer = async (filePath) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/file_content?path=${encodeURIComponent(filePath)}`);
+      const res = await fetch(`${API_BASE}/api/file_content?path=${encodeURIComponent(filePath)}`);
       const data = await res.json();
       setSelectedFileForModal(data);
     } catch (err) {

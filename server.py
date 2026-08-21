@@ -2,13 +2,13 @@ import os
 import time
 import json
 import traceback
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 from dotenv import load_dotenv
 
 load_dotenv()
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder="frontend/dist", static_url_path="")
 CORS(app)
 
 DEFAULT_REQUIREMENTS = """# Task Management API Requirements
@@ -399,6 +399,26 @@ def get_file_content():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+@app.route('/', defaults={'path': ''})
+@app.route('/<path:path>')
+def serve_frontend(path):
+    """Serves the React frontend SPA build."""
+    if path.startswith("api"):
+        return jsonify({"error": "API endpoint not found"}), 404
+    static_folder = app.static_folder or "frontend/dist"
+    if path != "" and os.path.exists(os.path.join(static_folder, path)):
+        return send_from_directory(static_folder, path)
+    if os.path.exists(os.path.join(static_folder, "index.html")):
+        return send_from_directory(static_folder, "index.html")
+    return jsonify({
+        "status": "online",
+        "message": "Autonomous Quantum AI Multi-Agent API is running. Build frontend to access the UI."
+    })
+
 if __name__ == '__main__':
-    app.run(port=5000, debug=True)
+    port = int(os.getenv("PORT", 5005))
+    host = os.getenv("HOST", "0.0.0.0")
+    debug = os.getenv("FLASK_DEBUG", "False").lower() in ("true", "1")
+    print(f"🚀 Quantum AI Server starting on http://{host}:{port}")
+    app.run(host=host, port=port, debug=debug)
 
