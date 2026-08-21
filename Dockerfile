@@ -25,7 +25,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy backend code
 COPY agents/ ./agents/
-COPY config/ ./config/
 COPY crew/ ./crew/
 COPY tasks/ ./tasks/
 COPY tools/ ./tools/
