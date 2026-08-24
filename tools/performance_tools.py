@@ -1,17 +1,14 @@
-try:
-    from crewai.tools import tool
-except ImportError:
-    from langchain.tools import tool
+from langchain.tools import tool
 
 @tool("cProfileTool")
 def cprofile_tool(script: str) -> str:
     """Runs Python cProfile."""
     return f"[MOCK] cProfile results for {script}"
-
+                                                                                                                                                                                                                                                                             
 @tool("MemoryProfilerTool")
-def memory_profiler_tool(script: str) -> str:
+def memory_profiler_tool(script: str) -> str:             
     """Runs memory profiling."""
-    return f"[MOCK] MemoryProfiler results for {script}"
+    return f"[MOCK] MemoryProfiler results for {script}" 
 
 @tool("RadonTool")
 def radon_tool(path: str) -> str:

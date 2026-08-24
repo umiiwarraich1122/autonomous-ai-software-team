@@ -882,6 +882,10 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL !== undefined ? import.meta.e
           />
         )}
       </div>
+
+      <footer style={{ marginTop: '3rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+        <p>Created by M Umair Ashraf</p>
+      </footer>
     </div>
   );
 }
