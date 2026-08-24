@@ -26,6 +26,7 @@ function App() {
   const [modelName, setModelName] = useState('llama3-70b-8192');
   const [projectTitle, setProjectTitle] = useState('Task Management API');
   const [requirements, setRequirements] = useState('');
+  const [feedback, setFeedback] = useState('');
 
   useEffect(() => {
     fetch('http://localhost:5000/api/status')
@@ -35,7 +36,6 @@ function App() {
       })
       .catch(() => setServerOnline(false));
 
-    // Fetch default requirements
     fetch('http://localhost:5000/api/requirements')
       .then(res => res.json())
       .then(data => {
@@ -68,7 +68,7 @@ function App() {
     }
   };
 
-  const handleRunAgent = async () => {
+  const handleRunAgent = async (isRevision = false) => {
     setIsExecuting(true);
     let newOutput = '';
     setOutputs(prev => ({ ...prev, [activeTab]: '' }));
@@ -80,22 +80,27 @@ function App() {
       return;
     }
 
-    if (activeTab === 5) {
+    if (activeTab === 5 && !isRevision) {
       newOutput = 'Executing Security Reviewer as representative of the async reviewers...\n\n';
       setOutputs(prev => ({ ...prev, [activeTab]: newOutput }));
     }
 
-    // Save requirements before running step 1
-    if (activeTab === 1) {
+    if (activeTab === 1 && !isRevision) {
       await saveRequirements();
     }
 
-    const qs = new URLSearchParams({
+    const qsData = {
       agent_id: activeTab,
       api_key: apiKey,
       provider: provider,
       model_name: modelName
-    }).toString();
+    };
+    
+    if (isRevision && feedback.trim()) {
+      qsData.feedback = feedback.trim();
+    }
+
+    const qs = new URLSearchParams(qsData).toString();
 
     const eventSource = new EventSource(`http://localhost:5000/api/run_agent_stream?${qs}`);
 
@@ -237,37 +242,61 @@ function App() {
               <p>Agent is initializing...</p>
             </div>
           ) : outputs[activeTab] ? (
-            <ReactMarkdown
-              components={{
-                code({node, inline, className, children, ...props}) {
-                  const match = /language-(\w+)/.exec(className || '')
-                  const codeString = String(children).replace(/\n$/, '')
-                  return !inline && match ? (
-                    <div style={{ position: 'relative' }}>
-                      <button 
-                        onClick={() => navigator.clipboard.writeText(codeString)}
-                        style={{ position: 'absolute', top: '10px', right: '10px', background: 'rgba(255,255,255,0.1)', color: 'white', border: 'none', borderRadius: '4px', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem' }}
-                      >
-                        Copy
-                      </button>
-                      <SyntaxHighlighter
-                        children={codeString}
-                        style={vscDarkPlus}
-                        language={match[1]}
-                        PreTag="div"
-                        {...props}
-                      />
-                    </div>
-                  ) : (
-                    <code className={className} {...props} style={{ background: 'rgba(0,0,0,0.3)', padding: '2px 4px', borderRadius: '4px' }}>
-                      {children}
-                    </code>
-                  )
-                }
-              }}
-            >
-              {outputs[activeTab]}
-            </ReactMarkdown>
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <div style={{ flexGrow: 1, overflowY: 'auto' }}>
+                <ReactMarkdown
+                  components={{
+                    code({node, inline, className, children, ...props}) {
+                      const match = /language-(\w+)/.exec(className || '')
+                      const codeString = String(children).replace(/\n$/, '')
+                      return !inline && match ? (
+                        <div style={{ position: 'relative' }}>
+                          <button 
+                            onClick={() => navigator.clipboard.writeText(codeString)}
+                            style={{ position: 'absolute', top: '10px', right: '10px', background: 'rgba(255,255,255,0.1)', color: 'white', border: 'none', borderRadius: '4px', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem' }}
+                          >
+                            Copy
+                          </button>
+                          <SyntaxHighlighter
+                            children={codeString}
+                            style={vscDarkPlus}
+                            language={match[1]}
+                            PreTag="div"
+                            {...props}
+                          />
+                        </div>
+                      ) : (
+                        <code className={className} {...props} style={{ background: 'rgba(0,0,0,0.3)', padding: '2px 4px', borderRadius: '4px' }}>
+                          {children}
+                        </code>
+                      )
+                    }
+                  }}
+                >
+                  {outputs[activeTab]}
+                </ReactMarkdown>
+              </div>
+              
+              {!isExecuting && activeTab < 6 && (
+                <div style={{ marginTop: '1.5rem', display: 'flex', gap: '1rem', background: 'rgba(0,0,0,0.2)', padding: '1rem', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }}>
+                  <input 
+                    type="text"
+                    placeholder={`Give feedback to the ${STAGES.find(s => s.id === activeTab)?.label} to revise their work...`}
+                    value={feedback}
+                    onChange={e => setFeedback(e.target.value)}
+                    style={{ flexGrow: 1, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', padding: '0.75rem', borderRadius: '8px' }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') handleRunAgent(true) }}
+                  />
+                  <button 
+                    onClick={() => handleRunAgent(true)}
+                    style={{ background: 'var(--primary-color)', color: 'white', padding: '0.75rem 1.5rem', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}
+                    disabled={!feedback.trim()}
+                  >
+                    Revise
+                  </button>
+                </div>
+              )}
+            </div>
           ) : (
             `Ready to execute stage: ${STAGES.find(s => s.id === activeTab)?.label}`
           )}

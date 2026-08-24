@@ -431,11 +431,16 @@ def run_agent_stream():
                 prompt = f"You are a Code Quality Specialist... Review '{project_title}'...\n\nCode:\n{dev_code[:3500]}"
                 file_to_save = "output/reviews/maintainability/maintainability_review.md"
                 state_key = "maint"
-            elif agent_id == 8:
+            if agent_id == 8:
                 qa_output = execution_state["context_outputs"].get("qa", "")
                 prompt = f"You are a Test Coverage Specialist... Review '{project_title}'...\n\nQA Report:\n{qa_output[:3500]}"
                 file_to_save = "output/reviews/test_coverage/test_coverage_review.md"
                 state_key = "cov"
+
+            feedback = request.args.get('feedback', '').strip()
+            if prompt and feedback:
+                prev_draft = execution_state["context_outputs"].get(state_key, "")
+                prompt += f"\n\n--- PREVIOUS DRAFT ---\n{prev_draft}\n\n--- USER FEEDBACK ---\nThe user has reviewed your previous draft and provided the following feedback. Please revise and rewrite your output to address these changes:\n{feedback}"
 
             if prompt:
                 output_text = ""
