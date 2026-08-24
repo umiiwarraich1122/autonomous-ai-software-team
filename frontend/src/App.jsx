@@ -17,14 +17,55 @@ function App() {
   const [isExecuting, setIsExecuting] = useState(false);
   const [serverOnline, setServerOnline] = useState(false);
 
+  // Configuration State
+  const [apiKey, setApiKey] = useState('');
+  const [provider, setProvider] = useState('groq');
+  const [modelName, setModelName] = useState('llama3-70b-8192');
+  const [projectTitle, setProjectTitle] = useState('Task Management API');
+  const [requirements, setRequirements] = useState('');
+
   useEffect(() => {
     fetch('http://localhost:5000/api/status')
       .then(res => res.json())
-      .then(() => setServerOnline(true))
+      .then(data => {
+        setServerOnline(true);
+      })
       .catch(() => setServerOnline(false));
+
+    // Fetch default requirements
+    fetch('http://localhost:5000/api/requirements')
+      .then(res => res.json())
+      .then(data => {
+        setProjectTitle(data.project_title || 'Task Management API');
+        setRequirements(data.requirements || '');
+      })
+      .catch(err => console.error(err));
   }, []);
 
-  const handleRunAgent = () => {
+  const handleProviderChange = (e) => {
+    const prov = e.target.value;
+    setProvider(prov);
+    if (prov === 'groq') {
+      setModelName('llama3-70b-8192');
+    } else {
+      setModelName('gpt-4o');
+    }
+  };
+
+  const saveRequirements = async () => {
+    try {
+      await fetch('http://localhost:5000/api/requirements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: projectTitle, requirements })
+      });
+      alert('Requirements saved successfully!');
+    } catch (err) {
+      alert('Error saving requirements.');
+    }
+  };
+
+  const handleRunAgent = async () => {
     setIsExecuting(true);
     let newOutput = '';
     setOutputs(prev => ({ ...prev, [activeTab]: '' }));
@@ -41,7 +82,19 @@ function App() {
       setOutputs(prev => ({ ...prev, [activeTab]: newOutput }));
     }
 
-    const eventSource = new EventSource(`http://localhost:5000/api/run_agent_stream?agent_id=${activeTab}`);
+    // Save requirements before running step 1
+    if (activeTab === 1) {
+      await saveRequirements();
+    }
+
+    const qs = new URLSearchParams({
+      agent_id: activeTab,
+      api_key: apiKey,
+      provider: provider,
+      model_name: modelName
+    }).toString();
+
+    const eventSource = new EventSource(`http://localhost:5000/api/run_agent_stream?${qs}`);
 
     eventSource.onmessage = (event) => {
       if (event.data === '[DONE]') {
@@ -59,7 +112,7 @@ function App() {
       console.error("SSE Error:", error);
       eventSource.close();
       setOutputs(prev => ({ ...prev, [activeTab]: newOutput + '\n\n[Stream Complete/Error]' }));
-      setHighestCompleted(activeTab); // assume it finished if stream closes
+      setHighestCompleted(activeTab); 
       setIsExecuting(false);
     };
   };
@@ -71,79 +124,148 @@ function App() {
   };
 
   return (
-    <div className="glass-container">
-      <header className="header">
-        <h1>CrewAI Team Orchestrator</h1>
-        <p>Step-by-step execution of the Software Engineering Team</p>
-        {!serverOnline && (
-          <p style={{ color: '#ef4444', fontSize: '0.9rem', marginTop: '1rem' }}>
-            Warning: Backend server offline. Run `python server.py` to enable AI execution.
-          </p>
-        )}
-      </header>
+    <div style={{ display: 'flex', gap: '2rem', width: '100%', maxWidth: '1400px', alignItems: 'flex-start' }}>
+      
+      {/* Configuration Sidebar */}
+      <div style={{ width: '320px', background: 'var(--surface-color)', backdropFilter: 'blur(16px)', borderRadius: '24px', padding: '2rem', border: '1px solid rgba(255,255,255,0.1)', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '1.5rem', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
+        <h2 style={{ fontSize: '1.5rem', marginTop: 0, color: 'var(--primary-color)' }}>Settings</h2>
+        
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <label style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-muted)' }}>LLM Provider</label>
+          <select value={provider} onChange={handleProviderChange} style={{ background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', padding: '0.75rem', borderRadius: '8px' }}>
+            <option value="groq">Groq (Fast)</option>
+            <option value="openai">OpenAI</option>
+          </select>
+        </div>
 
-      <div className="progress-tracker">
-        {STAGES.map((stage) => {
-          const isActive = stage.id === activeTab;
-          const isCompleted = stage.id <= highestCompleted;
-          const isClickable = stage.id <= highestCompleted + 1;
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <label style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-muted)' }}>Model</label>
+          <select value={modelName} onChange={(e) => setModelName(e.target.value)} style={{ background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', padding: '0.75rem', borderRadius: '8px' }}>
+            {provider === 'groq' ? (
+              <>
+                <option value="llama3-70b-8192">LLaMA-3 70B</option>
+                <option value="llama-3.3-70b-versatile">LLaMA-3.3 70B</option>
+                <option value="mixtral-8x7b-32768">Mixtral 8x7B</option>
+              </>
+            ) : (
+              <>
+                <option value="gpt-4o">GPT-4o</option>
+                <option value="gpt-4-turbo">GPT-4 Turbo</option>
+                <option value="gpt-3.5-turbo">GPT-3.5 Turbo</option>
+              </>
+            )}
+          </select>
+        </div>
 
-          return (
-            <div 
-              key={stage.id} 
-              className={`step ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`}
-              style={{ cursor: isClickable ? 'pointer' : 'not-allowed' }}
-              onClick={() => {
-                if (isClickable && !isExecuting) setActiveTab(stage.id);
-              }}
-            >
-              <div className="step-circle">
-                {isCompleted ? '✓' : stage.id}
-              </div>
-              <span className="step-label">{stage.label}</span>
-            </div>
-          );
-        })}
-      </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <label style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-muted)' }}>API Key</label>
+          <input 
+            type="password" 
+            placeholder={provider === 'groq' ? "gsk_..." : "sk-..."}
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            style={{ background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', padding: '0.75rem', borderRadius: '8px' }}
+          />
+        </div>
 
-      <div className="content-area">
-        {isExecuting && !outputs[activeTab] ? (
-          <div className="loader-container">
-            <div className="spinner"></div>
-            <p>Agent is initializing...</p>
-          </div>
-        ) : (
-          outputs[activeTab] || `Ready to execute stage: ${STAGES.find(s => s.id === activeTab)?.label}`
-        )}
-      </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <label style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-muted)' }}>Project Title</label>
+          <input 
+            type="text" 
+            value={projectTitle}
+            onChange={(e) => setProjectTitle(e.target.value)}
+            style={{ background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', padding: '0.75rem', borderRadius: '8px' }}
+          />
+        </div>
 
-      <div className="action-container" style={{ display: 'flex', gap: '1rem' }}>
-        {activeTab > highestCompleted && !isExecuting && (
-          <button className="btn-next" onClick={handleRunAgent}>
-            Execute
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <label style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-muted)' }}>Requirements</label>
+          <textarea 
+            value={requirements}
+            onChange={(e) => setRequirements(e.target.value)}
+            style={{ background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', padding: '0.75rem', borderRadius: '8px', minHeight: '150px', resize: 'vertical' }}
+          />
+          <button onClick={saveRequirements} style={{ background: 'var(--primary-color)', color: 'white', padding: '0.5rem', border: 'none', borderRadius: '8px', cursor: 'pointer', marginTop: '0.5rem' }}>
+            Save Requirements
           </button>
-        )}
-
-        <button 
-          className="btn-next" 
-          onClick={handleNextTab}
-          disabled={activeTab > highestCompleted || activeTab === STAGES.length || isExecuting}
-          style={{ 
-            opacity: (activeTab > highestCompleted || activeTab === STAGES.length || isExecuting) ? 0.5 : 1,
-            cursor: (activeTab > highestCompleted || activeTab === STAGES.length || isExecuting) ? 'not-allowed' : 'pointer'
-          }}
-        >
-          Next
-        </button>
-
-        {activeTab === STAGES.length && highestCompleted === STAGES.length && !isExecuting && (
-          <p style={{ color: 'var(--success-color)', fontWeight: 'bold', alignSelf: 'center' }}>Workflow Complete!</p>
-        )}
+        </div>
       </div>
 
-      <footer style={{ marginTop: '3rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-        <p>Created by M Umair Ashraf</p>
-      </footer>
+      {/* Main Orchestrator Panel */}
+      <div className="glass-container" style={{ flexGrow: 1 }}>
+        <header className="header">
+          <h1>CrewAI Team Orchestrator</h1>
+          <p>Step-by-step execution of the Software Engineering Team</p>
+          {!serverOnline && (
+            <p style={{ color: '#ef4444', fontSize: '0.9rem', marginTop: '1rem' }}>
+              Warning: Backend server offline. Run `python server.py` to enable AI execution.
+            </p>
+          )}
+        </header>
+
+        <div className="progress-tracker">
+          {STAGES.map((stage) => {
+            const isActive = stage.id === activeTab;
+            const isCompleted = stage.id <= highestCompleted;
+            const isClickable = stage.id <= highestCompleted + 1;
+
+            return (
+              <div 
+                key={stage.id} 
+                className={`step ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`}
+                style={{ cursor: isClickable ? 'pointer' : 'not-allowed' }}
+                onClick={() => {
+                  if (isClickable && !isExecuting) setActiveTab(stage.id);
+                }}
+              >
+                <div className="step-circle">
+                  {isCompleted ? '✓' : stage.id}
+                </div>
+                <span className="step-label">{stage.label}</span>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="content-area">
+          {isExecuting && !outputs[activeTab] ? (
+            <div className="loader-container">
+              <div className="spinner"></div>
+              <p>Agent is initializing...</p>
+            </div>
+          ) : (
+            outputs[activeTab] || `Ready to execute stage: ${STAGES.find(s => s.id === activeTab)?.label}`
+          )}
+        </div>
+
+        <div className="action-container" style={{ display: 'flex', gap: '1rem' }}>
+          {activeTab > highestCompleted && !isExecuting && (
+            <button className="btn-next" onClick={handleRunAgent}>
+              Execute
+            </button>
+          )}
+
+          <button 
+            className="btn-next" 
+            onClick={handleNextTab}
+            disabled={activeTab > highestCompleted || activeTab === STAGES.length || isExecuting}
+            style={{ 
+              opacity: (activeTab > highestCompleted || activeTab === STAGES.length || isExecuting) ? 0.5 : 1,
+              cursor: (activeTab > highestCompleted || activeTab === STAGES.length || isExecuting) ? 'not-allowed' : 'pointer'
+            }}
+          >
+            Next
+          </button>
+
+          {activeTab === STAGES.length && highestCompleted === STAGES.length && !isExecuting && (
+            <p style={{ color: 'var(--success-color)', fontWeight: 'bold', alignSelf: 'center' }}>Workflow Complete!</p>
+          )}
+        </div>
+
+        <footer style={{ marginTop: '3rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+          <p>Created by M Umair Ashraf</p>
+        </footer>
+      </div>
     </div>
   );
 }

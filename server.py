@@ -51,19 +51,22 @@ execution_state = {
     "context_outputs": {}
 }
 
-def get_llm():
-    """Returns a ChatGroq instance using available Groq models."""
-    from langchain_groq import ChatGroq
-    # Try preferred fast models on Groq
-    api_key = os.getenv("GROQ_API_KEY")
-    if not api_key:
-        return None
-    for model in ["openai/gpt-oss-120b", "qwen/qwen3.6-27b", "llama-3.3-70b-versatile", "llama3-70b-8192"]:
-        try:
-            return ChatGroq(temperature=0.2, model_name=model, groq_api_key=api_key)
-        except Exception:
-            continue
-    return ChatGroq(temperature=0.2, groq_api_key=api_key)
+def get_llm(api_key=None, model_name=None, provider="groq"):
+    """Returns an LLM instance based on user settings."""
+    if provider == "openai":
+        from langchain_openai import ChatOpenAI
+        key = api_key or os.getenv("OPENAI_API_KEY")
+        if not key:
+            return None
+        model = model_name or "gpt-4o"
+        return ChatOpenAI(temperature=0.2, model_name=model, openai_api_key=key)
+    else:
+        from langchain_groq import ChatGroq
+        key = api_key or os.getenv("GROQ_API_KEY")
+        if not key:
+            return None
+        model = model_name or "llama3-70b-8192"
+        return ChatGroq(temperature=0.2, model_name=model, groq_api_key=key)
 
 def setup_directories():
     dirs = [
@@ -372,10 +375,13 @@ class StreamToQueue:
 @app.route('/api/run_agent_stream', methods=['GET'])
 def run_agent_stream():
     agent_id = int(request.args.get('agent_id', 1))
+    api_key = request.args.get('api_key', '')
+    model_name = request.args.get('model_name', '')
+    provider = request.args.get('provider', 'groq')
     
     def generate():
         try:
-            llm = get_llm()
+            llm = get_llm(api_key=api_key, model_name=model_name, provider=provider)
             if not llm:
                 time.sleep(1)
                 yield "data: Mock streaming... Please set GROQ_API_KEY in .env.<br><br>This is a simulated token-by-token stream.\n\n"
