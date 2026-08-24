@@ -1,7 +1,39 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import mermaid from 'mermaid';
+import './index.css';
+
+mermaid.initialize({
+  startOnLoad: false,
+  theme: 'dark'
+});
+
+const MermaidChart = ({ chart }) => {
+  const [svg, setSvg] = useState('');
+
+  useEffect(() => {
+    const renderChart = async () => {
+      if (chart) {
+        try {
+          const id = `mermaid-${Math.random().toString(36).substring(7)}`;
+          const { svg: generatedSvg } = await mermaid.render(id, chart);
+          setSvg(generatedSvg);
+        } catch (err) {
+          console.error("Mermaid syntax error", err);
+          // Don't crash the whole app on incomplete streaming markdown
+        }
+      }
+    };
+    renderChart();
+  }, [chart]);
+
+  if (!svg) {
+    return <div style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>Rendering diagram...</div>;
+  }
+  return <div className="mermaid-diagram" dangerouslySetInnerHTML={{ __html: svg }} style={{ background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '8px', margin: '1rem 0' }} />;
+};
 import './index.css';
 
 const STAGES = [
@@ -249,11 +281,16 @@ function App() {
                     code({node, inline, className, children, ...props}) {
                       const match = /language-(\w+)/.exec(className || '')
                       const codeString = String(children).replace(/\n$/, '')
+                      
+                      if (!inline && match && match[1] === 'mermaid') {
+                        return <MermaidChart chart={codeString} />;
+                      }
+                      
                       return !inline && match ? (
                         <div style={{ position: 'relative' }}>
                           <button 
                             onClick={() => navigator.clipboard.writeText(codeString)}
-                            style={{ position: 'absolute', top: '10px', right: '10px', background: 'rgba(255,255,255,0.1)', color: 'white', border: 'none', borderRadius: '4px', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem' }}
+                            style={{ position: 'absolute', top: '10px', right: '10px', background: 'rgba(255,255,255,0.1)', color: 'white', border: 'none', borderRadius: '4px', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem', zIndex: 10 }}
                           >
                             Copy
                           </button>
