@@ -1,4 +1,7 @@
 import { useState, useEffect } from 'react';
+import ReactMarkdown from 'react-markdown';
+import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import './index.css';
 
 const STAGES = [
@@ -233,8 +236,40 @@ function App() {
               <div className="spinner"></div>
               <p>Agent is initializing...</p>
             </div>
+          ) : outputs[activeTab] ? (
+            <ReactMarkdown
+              components={{
+                code({node, inline, className, children, ...props}) {
+                  const match = /language-(\w+)/.exec(className || '')
+                  const codeString = String(children).replace(/\n$/, '')
+                  return !inline && match ? (
+                    <div style={{ position: 'relative' }}>
+                      <button 
+                        onClick={() => navigator.clipboard.writeText(codeString)}
+                        style={{ position: 'absolute', top: '10px', right: '10px', background: 'rgba(255,255,255,0.1)', color: 'white', border: 'none', borderRadius: '4px', padding: '4px 8px', cursor: 'pointer', fontSize: '0.8rem' }}
+                      >
+                        Copy
+                      </button>
+                      <SyntaxHighlighter
+                        children={codeString}
+                        style={vscDarkPlus}
+                        language={match[1]}
+                        PreTag="div"
+                        {...props}
+                      />
+                    </div>
+                  ) : (
+                    <code className={className} {...props} style={{ background: 'rgba(0,0,0,0.3)', padding: '2px 4px', borderRadius: '4px' }}>
+                      {children}
+                    </code>
+                  )
+                }
+              }}
+            >
+              {outputs[activeTab]}
+            </ReactMarkdown>
           ) : (
-            outputs[activeTab] || `Ready to execute stage: ${STAGES.find(s => s.id === activeTab)?.label}`
+            `Ready to execute stage: ${STAGES.find(s => s.id === activeTab)?.label}`
           )}
         </div>
 
