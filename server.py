@@ -130,25 +130,6 @@ def run_agent():
     
     setup_directories()
     req_text = execution_state.get("requirements_text", DEFAULT_REQUIREMENTS)
-    project_title = execution_state.get("project_title", "Project")
-
-    try:
-        llm = get_llm()
-    except Exception:
-        llm = None
-
-    if not llm:
-        # Fallback simulation if no API key
-        time.sleep(1.5)
-        return jsonify({
-            "status": "success",
-            "agent_id": agent_id,
-            "output": f"Mock Output for Stage {agent_id} on project: '{project_title}'. (Add GROQ_API_KEY to .env for real AI execution)."
-        })
-
-    try:
-        output_text = ""
-        
         if agent_id == 1:
             # Requirements Analyst / Extractor
             prompt = f"""You are an expert Requirements Analyst and Systems Engineer.
@@ -374,6 +355,102 @@ Provide:
             "status": "error",
             "message": str(e)
         }), 500
+
+from flask import Response
+import queue
+import threading
+import sys
+
+class StreamToQueue:
+    def __init__(self, q):
+        self.q = q
+    def write(self, text):
+        self.q.put(text)
+    def flush(self):
+        pass
+
+@app.route('/api/run_agent_stream', methods=['GET'])
+def run_agent_stream():
+    agent_id = int(request.args.get('agent_id', 1))
+    
+    def generate():
+        try:
+            llm = get_llm()
+            if not llm:
+                time.sleep(1)
+                yield "data: Mock streaming... Please set GROQ_API_KEY in .env.<br><br>This is a simulated token-by-token stream.\n\n"
+                time.sleep(1)
+                yield "data: [DONE]\n\n"
+                return
+
+            req_text = execution_state.get("requirements_text", DEFAULT_REQUIREMENTS)
+            project_title = execution_state.get("project_title", "Project")
+            
+            prompt = ""
+            file_to_save = ""
+            state_key = ""
+
+            if agent_id == 1:
+                prompt = f"You are an expert Requirements Analyst... Analyze for '{project_title}'...\n\nRequirements: {req_text}"
+                file_to_save = "output/requirements/specification.md"
+                state_key = "req"
+            elif agent_id == 2:
+                req_spec = execution_state["context_outputs"].get("req", req_text)
+                prompt = f"You are a Principal Software Architect... Design architecture for '{project_title}'...\n\nReqs:\n{req_spec}"
+                file_to_save = "output/architecture/architecture.md"
+                state_key = "arch"
+            elif agent_id == 3:
+                req_spec = execution_state["context_outputs"].get("req", req_text)
+                arch_spec = execution_state["context_outputs"].get("arch", "")
+                prompt = f"You are a Senior Full-Stack Developer... Implement for '{project_title}'...\n\nReqs:\n{req_spec[:2000]}\n\nArch:\n{arch_spec[:3000]}"
+                file_to_save = "output/source/implementation_summary.md"
+                state_key = "dev"
+            elif agent_id == 4:
+                dev_code = execution_state["context_outputs"].get("dev", "")
+                prompt = f"You are a Lead QA Engineer... Test '{project_title}'...\n\nCode:\n{dev_code[:4000]}"
+                file_to_save = "output/tests/qa_report.md"
+                state_key = "qa"
+            elif agent_id == 5:
+                dev_code = execution_state["context_outputs"].get("dev", "")
+                prompt = f"You are a Cyber Security Engineer... Audit '{project_title}'...\n\nCode:\n{dev_code[:3500]}"
+                file_to_save = "output/reviews/security/security_review.md"
+                state_key = "sec"
+            elif agent_id == 6:
+                dev_code = execution_state["context_outputs"].get("dev", "")
+                prompt = f"You are a High-Performance Systems Engineer... Review '{project_title}'...\n\nCode:\n{dev_code[:3500]}"
+                file_to_save = "output/reviews/performance/performance_review.md"
+                state_key = "perf"
+            elif agent_id == 7:
+                dev_code = execution_state["context_outputs"].get("dev", "")
+                prompt = f"You are a Code Quality Specialist... Review '{project_title}'...\n\nCode:\n{dev_code[:3500]}"
+                file_to_save = "output/reviews/maintainability/maintainability_review.md"
+                state_key = "maint"
+            elif agent_id == 8:
+                qa_output = execution_state["context_outputs"].get("qa", "")
+                prompt = f"You are a Test Coverage Specialist... Review '{project_title}'...\n\nQA Report:\n{qa_output[:3500]}"
+                file_to_save = "output/reviews/test_coverage/test_coverage_review.md"
+                state_key = "cov"
+
+            if prompt:
+                output_text = ""
+                for chunk in llm.stream(prompt):
+                    if chunk.content:
+                        safe_chunk = chunk.content.replace('\\n', '\n').replace('\n', '<br>')
+                        yield f"data: {safe_chunk}\n\n"
+                        output_text += chunk.content
+                
+                execution_state["context_outputs"][state_key] = output_text
+                with open(file_to_save, "w", encoding="utf-8") as f:
+                    f.write(output_text)
+            
+            yield "data: [DONE]\n\n"
+            
+        except Exception as e:
+            traceback.print_exc()
+            yield f"data: <br><b>ERROR:</b> {str(e)}\n\n"
+            yield "data: [DONE]\n\n"
+
+    return Response(generate(), mimetype='text/event-stream')
 
 @app.route('/api/files', methods=['GET'])
 def list_generated_files():
